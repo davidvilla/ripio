@@ -314,7 +314,7 @@ def git_ls_remote(url):
     NoGitTransport, never GitRemoteMissing, so a throttled check degrades to
     the API instead of lying. Do not run this concurrently over many repos.
     """
-    logging.debug("ls-remote '%s'", url)
+    logging.debug("ls-remote '%s'", safe_url(url))
 
     try:
         out = git.cmd.Git().ls_remote(
@@ -743,7 +743,7 @@ class Repo(Auth):
         return False
 
     def _load_full_data(self):
-        logging.debug(self.url)
+        logging.debug(safe_url(self.url))
 
         # FIXME: catch connection exceptions
         result = http_get(self.url)
@@ -773,7 +773,7 @@ class Repo(Auth):
         except ValueError:
             raise MissingRemoteOrigin(dirname)
 
-        logging.debug(origin)
+        logging.debug(safe_url(origin))
         repo_ref = RepoRef.from_origin(origin)
         return cls.make(repo_ref, credentials)
 
@@ -851,7 +851,7 @@ class Repo(Auth):
         else:
             url = self.auth(self.clone_links[proto])
 
-        logging.debug(url)
+        logging.debug(safe_url(url))
 
         try:
             git.Repo.clone_from(url, destdir, progress=dash)
@@ -886,7 +886,7 @@ class Repo(Auth):
 
     def _get_text_file(self, url, **kargs):
         "The file as text, or None when the site says there is no such file"
-        logging.debug(url)
+        logging.debug(safe_url(url))
         result = http_get(url, **kargs)
         if result.status_code == 404:
             return None
@@ -1375,7 +1375,7 @@ class GithubRepo(Repo):
     def last_commits(self, max_=3):
         # https://developer.github.com/v3/repos/commits/#list-commits
         url = self.url + '/commits'
-        logging.debug(url)
+        logging.debug(safe_url(url))
 
         result = http_get(url, params={'per_page': max_})
         # 409: empty repository
@@ -1420,7 +1420,7 @@ class GithubRepo(Repo):
 
     def create(self, private=True):
         url = self.auth(self.get_user_url())
-        logging.debug(url)
+        logging.debug(safe_url(url))
 
         result = requests.post(
             url,
@@ -1496,7 +1496,7 @@ class BitbucketWorkspace(Workspace):
         while next_link is not None:
             next_link = self.auth(next_link)
             result = http_get(next_link)
-            logging.debug(next_link)
+            logging.debug(safe_url(next_link))
             Bitbucket.api_check(result)
 
             page = result.json()
@@ -1560,7 +1560,7 @@ class GithubWorkspace(Workspace):
         while next_link is not None:
             next_link = self.auth(next_link)
             result = http_get(next_link)
-            logging.debug(next_link)
+            logging.debug(safe_url(next_link))
             Github.api_check(result)
 
             page = result.json()
