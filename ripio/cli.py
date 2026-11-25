@@ -8,6 +8,7 @@ from pathlib import Path
 import webbrowser
 import warnings
 from datetime import datetime
+from itertools import islice
 from concurrent.futures import ThreadPoolExecutor
 
 import ripio
@@ -75,7 +76,8 @@ def cmd_ls_repos(config):
     else:
         ws = ripio.GithubWorkspace(ws_name, credentials)
 
-    repos = ws.ls_repos()
+    # pages arrive as asked for, so stopping here spares the remaining ones
+    repos = islice(ws.ls_repos(by_date=config.by_date, limit=config.limit), config.limit)
     lfs = []
 
     if config.lfs:
@@ -86,10 +88,11 @@ def cmd_ls_repos(config):
         lfs = [repo.uses_lfs() for repo in repos]
 
     show_lfs = any(lfs)
-    fmt = "{0:>4}. {1:>12,} KB{2} - {3.access:<7} - {3.full_name:<20}"
+    fmt = "{0:>4}. {1}{2:>12,} KB{3} - {4.access:<7} - {4.full_name:<20}"
     for i, repo in enumerate(repos):
+        created = '{:%Y-%m-%d} - '.format(repo.created) if config.by_date else ''
         column = ' - {:<3}'.format('LFS' if lfs[i] else '') if show_lfs else ''
-        print(fmt.format(i+1, repo.size, column, repo))
+        print(fmt.format(i+1, created, repo.size, column, repo))
 
 
 def cmd_print_head(config):
@@ -417,6 +420,13 @@ def cmd_help(config):
     config.parser.print_help()
 
 
+def positive_int(text):
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError("'{}' is not a positive number".format(text))
+    return value
+
+
 class BaseConfig(argparse.Namespace):
     def load_file(self):
         if os.path.exists(self.config):
@@ -483,6 +493,13 @@ Abbreviated names are allowed when suitable configuration is given.
 ''')
     parser_ls.set_defaults(func=cmd_ls_repos)
     parser_ls.add_argument('owner', help='team or user')
+    parser_ls.add_argument(
+        '-t', '--by-date', action='store_true',
+        help='sort by creation date, newest first, and show it')
+    parser_ls.add_argument(
+        '-n', '--limit', type=positive_int, metavar='N',
+        help='list only the first N repositories (with -t, the N newest),\n'
+             'asking the site no more pages than needed')
     parser_ls.add_argument(
         '--lfs', action='store_true',
         help='mark repositories tracking files with git-lfs.\n'

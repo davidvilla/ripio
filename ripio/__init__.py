@@ -7,7 +7,7 @@ import difflib
 from datetime import datetime
 from pathlib import Path
 from functools import lru_cache
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
 import re
 import logging
 import socket
@@ -194,6 +194,23 @@ def parse_date(iso_date):
     "Local naive datetime from an ISO 8601 date with timezone, as sites report them"
     date = datetime.fromisoformat(iso_date.replace('Z', '+00:00'))
     return date.astimezone().replace(tzinfo=None)
+
+
+def with_query(url, **params):
+    "url with params added to its query, replacing those of the same name"
+    parts = urlparse(url)
+    query = dict(parse_qsl(parts.query))
+    query.update(params)
+    return urlunparse(parts._replace(query=urlencode(query)))
+
+
+# the most items per page both sites allow in a listing
+MAX_PAGE_SIZE = 100
+
+
+def page_size(limit):
+    "items per page to fetch 'limit' items in as few requests as possible"
+    return None if limit is None else min(limit, MAX_PAGE_SIZE)
 
 
 # warn once the remaining API quota falls below this share of the whole
@@ -1181,7 +1198,8 @@ class BitbucketRepo(Repo):
             slug=data['slug'],
             full_name=data['full_name'],
             size=cls._get_size(data),
-            access=cls._get_access(data)
+            access=cls._get_access(data),
+            created=parse_date(data['created_on'])
         ))
         return instance
 
@@ -1322,7 +1340,8 @@ class GithubRepo(Repo):
             slug=data['name'],
             full_name=data['full_name'],
             size=cls._get_size(data),
-            access=cls._get_access(data)
+            access=cls._get_access(data),
+            created=parse_date(data['created_at'])
         ))
         return instance
 
@@ -1455,7 +1474,7 @@ class Workspace(Auth):
 
 class BitbucketWorkspace(Workspace):
     site = 'bitbucket'
-    BASE_URL = 'https://api.bitbucket.org/2.0/repositories/{}?sort=slug'
+    BASE_URL = 'https://api.bitbucket.org/2.0/repositories/{}'
 
     def __init__(self, name, credentials):
         super().__init__(credentials)
@@ -1465,8 +1484,15 @@ class BitbucketWorkspace(Workspace):
         self.name = name
         self.url = self.BASE_URL.format(name.workspace)
 
-    def ls_repos(self):
-        next_link = self.url
+    def ls_repos(self, by_date=False, limit=None):
+        """Repositories sorted by name, or by creation date (newest first).
+        With a limit, pages are sized to ask no more than needed, but the
+        caller stops the iteration"""
+        params = dict(sort='-created_on' if by_date else 'slug')
+        if limit is not None:
+            params['pagelen'] = page_size(limit)
+
+        next_link = with_query(self.url, **params)
         while next_link is not None:
             next_link = self.auth(next_link)
             result = http_get(next_link)
@@ -1513,14 +1539,24 @@ class GithubWorkspace(Workspace):
 
         return self.USER_URL.format(user=self.name.workspace)
 
-    def ls_repos(self):
+    def ls_repos(self, by_date=False, limit=None):
+        """Repositories in the site's order (by creation date for organizations,
+        by name for users), or by creation date (newest first). With a limit,
+        pages are sized to ask no more than needed, but the caller stops the
+        iteration"""
         def get_next_link(result):
             try:
                 return result.links['next']['url']
             except KeyError:
                 return None
 
-        next_link = self.url
+        params = {}
+        if by_date:
+            params.update(sort='created', direction='desc')
+        if limit is not None:
+            params['per_page'] = page_size(limit)
+
+        next_link = with_query(self.url, **params)
         while next_link is not None:
             next_link = self.auth(next_link)
             result = http_get(next_link)

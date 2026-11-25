@@ -46,9 +46,15 @@ COMMANDS
 help
     Show usage help.
 
-ls WORKSPACE
+ls [-t] [-n N] [--lfs] WORKSPACE
     List the repositories of a team or user. WORKSPACE follows the
     ``site:name`` format, e.g. ``github:twitter`` or ``bb:paypal``.
+    Repositories come in the site's order: by name, except GitHub
+    organizations, newest first. ``-t`` (``--by-date``) sorts them by
+    creation date, newest first, and shows it. ``-n N`` (``--limit``) lists
+    only the first N, asking the site no more pages than needed: with ``-t``,
+    the N most recently created. ``--lfs`` marks those tracking files with
+    git-lfs, at the cost of one request per repository.
 
 head REPO
     Show the last commits of a repository.

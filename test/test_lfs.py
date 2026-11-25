@@ -122,7 +122,7 @@ class LsColumn(TestCase):
             def __init__(self, *args, **kargs):
                 pass
 
-            def ls_repos(self):
+            def ls_repos(self, **kargs):
                 return iter(repos)
 
         real = ripio.GithubWorkspace
@@ -132,6 +132,8 @@ class LsColumn(TestCase):
         class FakeConfig:
             owner = 'github:acme'
             credentials = {}
+            by_date = False
+            limit = None
 
         FakeConfig.lfs = lfs
 
