@@ -322,6 +322,16 @@ class TestSafeUrl:
         result = ripio.safe_url('https://john:secret@github.com/davidvilla/ripio.git')
         assert result == 'https://john:****@github.com/davidvilla/ripio.git'
 
+    def test_email_username(self):
+        # bitbucket API tokens go with the account email as username
+        result = ripio.safe_url('https://john@example.com:secret@api.bitbucket.org/2.0/x')
+        assert result == 'https://john@example.com:****@api.bitbucket.org/2.0/x'
+
+    def test_auth_replaces_email_credentials(self):
+        auth = ripio.Auth(ripio.Credentials('jane@example.com:token'))
+        result = auth.auth('https://john@example.com:secret@api.bitbucket.org/2.0/x')
+        assert result == 'https://jane@example.com:token@api.bitbucket.org/2.0/x'
+
     @pytest.mark.parametrize('url', [
         'https://github.com/davidvilla/ripio.git',
         'git@github.com:davidvilla/ripio.git',

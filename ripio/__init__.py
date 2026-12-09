@@ -614,8 +614,8 @@ class Auth:
         parts = urlparse(url)
         user_pass = '{}:{}@'.format(self.credentials.username, self.credentials.password)
         netloc = parts.netloc
-        if '@' in netloc:
-            netloc = netloc.split('@')[1]
+        # the last '@' ends the credentials: a username may be an email
+        netloc = netloc.rpartition('@')[2]
 
         return urlunparse(parts._replace(netloc=user_pass + netloc))
 
@@ -626,8 +626,8 @@ def safe_url(url):
     if '@' not in parts.netloc:
         return url
 
-    # FIXME: regex?
-    user_pass, plain_netloc = parts.netloc.split('@')
+    # the last '@' ends the credentials: a username may be an email
+    user_pass, _, plain_netloc = parts.netloc.rpartition('@')
     username = user_pass.split(':')[0]
     safe_netloc = '{}:{}@{}'.format(username, '****', plain_netloc)
     return urlunparse(parts._replace(netloc=safe_netloc))
